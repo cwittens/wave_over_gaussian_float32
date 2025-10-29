@@ -364,12 +364,14 @@ begin
 
         w = @. -h * (vx_x + vy_y) + 1.5 * (vx * b_x + vy * b_y)
 
-        q0 = zeros(nx, ny, 5)
+        q0 = zeros(Float_used, nx, ny, 5)
         q0[:, :, 1] .= h
         q0[:, :, 2] .= vx
         q0[:, :, 3] .= vy
         q0[:, :, 4] .= h
         q0[:, :, 5] .= w
+
+        
 
         return adapt(backend, q0)
     end
@@ -384,6 +386,20 @@ begin
 
         Nx, Ny = length(gridx), length(gridy)
         b_x, b_y = calculate_f_x_and_f_y(b, dx, dy, reflecting_bc)
+
+        # quick and dirty Float conversion
+        λ = Float_used(λ)
+        g = Float_used(g)
+        dx = Float_used(dx)
+        dx_inv = Float_used(dx_inv)
+        dy = Float_used(dy)
+        dy_inv = Float_used(dy_inv)
+
+        b = Float_used.(b)
+        b_x = Float_used.(b_x)
+        b_y = Float_used.(b_y)
+        gridx = Float_used.(gridx)
+        gridy = Float_used.(gridy)
 
         b = adapt(backend, b)
         b_x = adapt(backend, b_x)
@@ -421,10 +437,10 @@ begin
 
 
         if save_everything
-            saved_values = SavedValues(Float64, Array{Float64,3})
+            saved_values = SavedValues(Float_used, Array{Float_used,3})
             save_cb = SavingCallback(save_func_all, saved_values, saveat=saveat)
         else
-            saved_values = SavedValues(Float64, Matrix{Float64})
+            saved_values = SavedValues(Float_used, Matrix{Float_used})
             save_cb = SavingCallback(save_func_h, saved_values, saveat=saveat)
         end
 
@@ -580,7 +596,7 @@ function run_wave_over_gaussian_simulation(backend, reflecting_bc, tspan)
     callback, saved_values = save_and_print_callback(saveat, save_everything=false, print_every_n=100)
 
     prob = ODEProblem(rhs_split!, q0, tspan, cache)
-    solve(prob, RDPK3SpFSAL35(), save_everystep=false, reltol=1e-6, abstol=1e-6, callback=callback)
+    solve(prob, RDPK3SpFSAL35(), save_everystep=false, reltol=1e-4, abstol=1e-4, callback=callback) # relax tolerances for performance (espacailly with Float32)
 
     return saved_values, cache_cpu
 end
@@ -588,13 +604,17 @@ end
 backend = CPU() # when running on the CPU
 # backend = CUDABackend() # when running on an Nvidia GPU
 # backend = ROCBackend() # when running on an AMD GPU
+# backend = MetalBackend() # when running on an Apple Silicon GPU
+
+global Float_used = Float32  # Float32 or Float64
+
 
 # for reflecting boundary conditions use:
 reflecting_bc = Val{true}()
 # otherwise use: reflecting_bc = Val{false}()
 
 # how long should the simulation run?
-tspan = (0.0, 60.0)
+tspan = (Float_used(0.0), Float_used(1.0))
 
 
 # cache_cpu contains information about grid, bathymetry etc. (all stored on CPU)
